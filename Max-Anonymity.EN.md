@@ -120,4 +120,65 @@ Trusted no-log SOCKS5 proxies usually cost money and require KYC. Instead, use t
 * **Clean Exit Gateways:** Nym Network Requesters provide clean egress IPs without Tor exit blacklists.
 * **Modern Transport & Post-Quantum Crypto:** Supports QUIC/HTTP3 anti-censorship framing and post-quantum hybrid key exchange (Lewes / ML-KEM).
 
-**Deployment Rule:**
+## 6. SNI Spoofing Strategy: High-Entropy SNI Pool Rotation (Author's Methodology)
+
+**SNI (Server Name Indication)** is sent in plaintext during a standard TLS handshake, revealing the target domain to your ISP. **SNI Spoofing** in InviZible Pro fragments or decoys TLS ClientHello packets using whitelisted domains so DPI systems cannot classify your encrypted tunnel.
+
+To defeat behavioral traffic analysis at the DPI level, I developed my own practical methodology — **High-Entropy SNI Pool Rotation** *(I will be publishing a dedicated repository soon with a deep technical breakdown, statistical modeling, and automated rotation scripts for this technique)*:
+
+* **The Default Trap (10–20 static domains):** Using a small static list creates a predictable Markov chain. DPI classifiers quickly detect that your device repeatedly hits the exact same 15 domains at unnatural intervals—creating a unique behavioral fingerprint.
+* **The ~150-Domain Pool:** Load a diverse pool of **~150 legitimate, high-traffic domains** (regional portals, CDNs, news, cloud infrastructure). The large pool spreads transitions randomly across time, mimicking natural human browsing entropy.
+* **Daily Mutation:** Add and remove **5–20 domains every day** to break long-term statistical profiling by ISP middleboxes.
+
+### Recommended 150-Domain SNI Pool Template (EU / Global Mix)
+
+To build a high-entropy SNI list, combine three distinct categories:
+1. **Local / Regional High-Traffic Domains (~70%):** Predominantly domains from your country or region (for example, European news portals, e-commerce, telecom, and public infrastructure) so your TLS traffic blends into standard domestic ISP telemetry.
+2. **Global CDN & Tech Giants (~25%):** Infrastructure domains (Microsoft, Google, Apple, Cloudflare, Akamai, AWS) that generate constant background noise on any smartphone.
+3. **2–3 Niche / Hobby Domains (~5%):** Specific interest domains (for example, Xiaomi ecosystem sites) to simulate a realistic human behavioral profile for ISP DPI classifiers.
+
+*(Copy this 150-domain list into **InviZible Pro → Tor Settings → SNI Spoofing**, then add/remove 5–20 domains daily):*
+
+```text
+europa.eu,euronews.com,politico.eu,spiegel.de,zeit.de,faz.net,sueddeutsche.de,tagesschau.de,heise.de,golem.de,computerbase.de,chip.de,t-online.de,web.de,gmx.net,srf.ch,nzz.ch,blick.ch,20min.ch,swissinfo.ch,galaxus.ch,digitec.ch,post.ch,sbb.ch,swisscom.ch,sunrise.ch,yle.fi,hs.fi,is.fi,iltalehti.fi,verkkokauppa.com,tori.fi,posti.fi,elisa.fi,telia.fi,svt.se,dn.se,svd.se,aftonbladet.se,expressen.se,blocket.se,prisjakt.nu,postnord.se,ruv.is,visir.is,mbl.is,nos.nl,nu.nl,tweakers.net,bol.com,coolblue.nl,marktplaats.nl,postnl.nl,kpn.com,ziggo.nl,lemonde.fr,lefigaro.fr,france24.com,ovhcloud.com,scaleway.com,orange.fr,free.fr,elpais.com,elmundo.es,corriere.it,repubblica.it,ansa.it,bbc.com,theguardian.com,reuters.com,dw.com,amazon.de,amazon.fr,ebay.de,zalando.de,otto.de,idealo.de,mediamarkt.de,saturn.de,lidl.de,ikea.com,booking.com,airbnb.com,ryanair.com,lufthansa.com,swiss.com,flixbus.com,deutschebahn.com,spotify.com,soundcloud.com,deezer.com,netflix.com,twitch.tv,dailymotion.com,vimeo.com,proton.me,tuta.com,mailbox.org,posteo.de,infomaniak.com,hetzner.com,netcup.de,ionos.de,strato.de,microsoft.com,office.com,live.com,bing.com,windowsupdate.com,azure.com,github.com,githubusercontent.com,google.com,googleapis.com,gstatic.com,googleusercontent.com,youtube.com,googlevideo.com,android.com,apple.com,icloud.com,mzstatic.com,cdn-apple.com,cloudflare.com,https://cloudflare.com,akamai.net,akamaized.net,fastly.net,amazonaws.com,cloudfront.net,mozilla.org,firefox.com,wikipedia.org,wikimedia.org,reddit.com,stackexchange.com,stackoverflow.com,medium.com,substack.com,steampowered.com,steamcommunity.com,discord.com,telegram.org,signal.org,whatsapp.net,mi.com,xiaomi.com,miui.com,xiaomiyoupin.com
+```
+
+---
+
+## 7. Snowflake Rendezvous Point & STUN Server Hardening
+
+When using **Snowflake** bridges, two additional settings in **Tor Settings** control how your device negotiates WebRTC sessions and contacts the Tor broker:
+
+### 1. Rendezvous Point (`AMP` / `CDN77` / `AMAZON`)
+This setting controls **Domain Fronting** when reaching the Snowflake broker (`snowflake-broker.torproject.net`). Your ISP sees an encrypted TLS connection to a major CDN while the true destination stays hidden inside the encrypted HTTP `Host` header:
+* **`AMP` (Recommended):** Routes broker handshake traffic through Google AMP (`cdn.ampproject.org`). It blends into massive global mobile traffic and is extremely difficult for ISPs to block without breaking mobile web search.
+* **`CDN77`:** Good alternative European CDN front if `AMP` experiences temporary throttling.
+* **`AMAZON`:** Avoid on restrictive networks, as AWS CloudFront IP ranges are frequently targeted by broad DPI blocks.
+
+### 2. Snowflake STUN Servers
+STUN servers allow WebRTC to discover your external NAT port mapping and establish a peer-to-peer connection with a Snowflake volunteer. While STUN servers cannot see your Tor payload, they do see your real IP address and the initiation of a WebRTC session:
+* **Remove US-based or noisy corporate servers** (such as `stun.bethesda.net` or `stun.uls.co.za`) from the default list.
+* **Keep European / independent STUN nodes**, prioritizing port `443` (`stun.nextcloud.com:443`) so WebRTC signaling blends with standard HTTPS ports:
+
+```text
+stun.nextcloud.com:443,stun.sipgate.net:10000,stun.voipia.net:3478,https://antisip.com,stun.epygi.com:3478,https://mixvoip.com
+```
+
+---
+
+## 8. Final GUI & Quick Settings Checklist (OPSEC Isolation)
+
+To prevent identity correlation and accidental leaks outside the tunnel, configure the following toggles in **InviZible Pro**:
+
+1. **Quick Settings (Main Screen / Side Drawer):**
+   * **Route All Traffic Through Tor (Transparent Proxy):** **Enabled** (forces all non-excluded apps through `TransPort 9040`).
+   * **Autostart Tor (Start on Boot):** **Enabled** (prevents clearnet traffic bursts when the device reboots).
+   * **Block Traffic When Tor is Not Ready (Kill Switch / Strict Firewall):** **Enabled** (drops packets immediately if Tor is bootstrapping or rotating circuits).
+2. **Compartmentalization — Exclude KYC & Real-Identity Apps:**
+   * **Never mix your real identity with your anonymous Tor identity.** Open **InviZible Pro → Tor Settings → Exclude Apps from Tor (Bypass)** and exclude applications that already know your legal identity:
+     * Banking and fintech apps
+     * Government portals and mobile carrier apps
+     * KYC-verified exchanges, delivery apps tied to your home address, and personal SIM-bound messengers
+   * Routing KYC apps through Tor does **not** make them anonymous (they already have your passport/phone number)—it only links your Tor exit node activity to your real-world identity and triggers security freezes.
+3. **Exclude Local Proxy Engines (`Termux` / `LxBox`):**
+   * If you run **Pollux** (Nym Mixnet) or custom proxy cores inside **Termux**, add **Termux** to the VPN/Tor exclusion list so local loopback traffic (`127.0.0.1`) communicates cleanly without routing loops.
