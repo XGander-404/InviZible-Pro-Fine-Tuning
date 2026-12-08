@@ -119,3 +119,5 @@ Trusted no-log SOCKS5 proxies usually cost money and require KYC. Instead, use t
 * **Cover Traffic & Packet Mixing:** Nodes inject dummy cover traffic and shuffle packet timing/order, defeating even global passive adversaries.
 * **Clean Exit Gateways:** Nym Network Requesters provide clean egress IPs without Tor exit blacklists.
 * **Modern Transport & Post-Quantum Crypto:** Supports QUIC/HTTP3 anti-censorship framing and post-quantum hybrid key exchange (Lewes / ML-KEM).
+
+**Deployment Rule:**
