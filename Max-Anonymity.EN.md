@@ -182,3 +182,131 @@ To prevent identity correlation and accidental leaks outside the tunnel, configu
    * Routing KYC apps through Tor does **not** make them anonymous (they already have your passport/phone number)—it only links your Tor exit node activity to your real-world identity and triggers security freezes.
 3. **Exclude Local Proxy Engines (`Termux` / `LxBox`):**
    * If you run **Pollux** (Nym Mixnet) or custom proxy cores inside **Termux**, add **Termux** to the VPN/Tor exclusion list so local loopback traffic (`127.0.0.1`) communicates cleanly without routing loops.
+
+## DNSCrypt
+
+DNS configuration is the second pillar of network anonymity. Even when your primary traffic is already routed through the **Tor** layer configured in the previous section, **a single DNS leak** immediately exposes every domain you visit to your Internet Service Provider (ISP).
+
+In this section, we will break down a hardened, paranoia-grade `dnscrypt-proxy.toml` configuration for **InviZible Pro** (Zero-Root Android) line by line, examine the underlying cryptographic protocols, explore the **DoTor → DoMix** cascade architecture, and lock down OS-level leak vectors while leveraging **QUIC** for stronger transport anonymity.
+
+---
+
+### Cryptographic Foundations
+
+* **DNSCrypt v2:** Unlike classic plaintext DNS (port 53) and even unlike DoH/DoT (which rely on Certificate Authorities and SNI), **DNSCrypt** encrypts and authenticates every single packet from the very first byte using elliptic-curve cryptography (**X25519 / Ed25519**). The client is pre-configured with the resolver's static public key, eliminating MITM certificate spoofing and DNS hijacking.
+* **Anonymized DNSCrypt:** Standard encrypted DNS hides the *contents* of your query from your ISP, but the DNS resolver itself still sees your real IP address and can log your activity. **Anonymized DNSCrypt** splits knowledge across separate parties:
+  1. The client encrypts the query using the target resolver's public key.
+  2. It sends the encrypted packet through a chain of independent **relays (`via = [...]`)**.
+  3. The relay sees your IP address, but cannot decrypt the query. The target resolver decrypts the query, but only sees the relay's IP. **No single entity possesses the full picture.**
+* **ODoH (Oblivious DNS over HTTPS):** An "Oblivious DNS" protocol where queries are encapsulated in HTTPS and routed through an Oblivious proxy before reaching the target server (`odoh-tiarap.org`). Running ODoH alongside Anonymized DNSCrypt adds protocol diversity: if DPI attempts to fingerprint or throttle one transport, the other continues operating seamlessly.
+* **DNSSEC (Domain Name System Security Extensions):** Cryptographic signatures for DNS records validated up to the root zone. If an intermediate relay or malicious exit node attempts to forge an IP address (DNS Hijacking), `dnscrypt-proxy` immediately drops the tampered response.
+
+---
+
+### Line-by-Line Breakdown of `dnscrypt-proxy.toml`
+
+#### Network Stack & Protocol Filtering
+```toml
+ipv4_servers = true
+ipv6_servers = true
+require_dnssec = true
+require_nolog = true
+require_nofilter = false
+block_ipv6 = false
+force_tcp = true
+```
+* **`ipv4_servers = true` / `ipv6_servers = true`** — enables resolvers supporting both IPv4 and IPv6 stacks.
+* **`require_dnssec = true`** — strictly enforces DNSSEC signature validation to protect against IP spoofing by rogue exit nodes.
+* **`require_nolog = true`** — strict filter ensuring the client only connects to resolvers that officially enforce a No-Logs policy.
+* **`require_nofilter = false`** — allows resolvers that provide built-in malware/ad/tracker filtering at the DNS level (such as `nwps.fi`).
+* **`block_ipv6 = false`** — allows AAAA (IPv6) records to resolve normally. *(Note: If your downstream transport—such as specific mixnet gateways—exits over IPv4 only and IPv6 queries time out, switch this to `true`.)*
+* **`force_tcp = true`** — **critical for anonymity**. Standard DNS uses UDP, which cannot be routed over a standard SOCKS5 proxy (Tor / Mixnet). Forcing `dnscrypt-proxy` over TCP ensures every DNS query is cleanly encapsulated into your upstream SOCKS5 tunnel.
+
+#### Resolver Selection & Non-14-Eyes Jurisdictions
+```toml
+server_names = [
+  'ibksturm', 
+  'nwps.fi', 
+  'dnscry.pt-zurich-ipv4', 'dnscry.pt-zurich-ipv6', 
+  'dnscry.pt-helsinki-ipv4', 'dnscry.pt-helsinki-ipv6', 
+  'dnscry.pt-hafnarfjordur-ipv4', 'dnscry.pt-hafnarfjordur-ipv6', 
+  'odoh-tiarap.org'
+]
+disabled_server_names =
+```
+US tech giants and 5/9/14-Eyes corporate resolvers (Google, Cloudflare, Quad9) are completely excluded from active resolution. Instead, the pool is distributed across independent operators in privacy-friendly jurisdictions:
+* **Switzerland (`ibksturm`, `dnscry.pt-zurich`)** — neutral jurisdiction outside the EU and 14-Eyes with strong statutory privacy protections.
+* **Finland (`nwps.fi`, `dnscry.pt-helsinki`)** — independent Finnish recursive resolver with transparent metrics and built-in threat filtering.
+* **Iceland (`dnscry.pt-hafnarfjordur`)** — island jurisdiction known for some of the strongest data privacy and freedom-of-information laws globally.
+* **Singapore / Global ODoH (`odoh-tiarap.org`)** — independent ODoH resolver providing transport diversity.
+
+#### Local Listening Interface & Server Types
+```toml
+listen_addresses = ['127.0.0.1:5355', '[::1]:5355']
+max_clients = 250
+dnscrypt_servers = true
+doh_servers = false
+odoh_servers = true
+```
+* **`listen_addresses = ['127.0.0.1:5355', '[::1]:5355']`** — binds `dnscrypt-proxy` to localhost (IPv4 & IPv6) on port `5355`, where InviZible Pro’s local VPN intercepts and forwards all system-wide Android DNS requests.
+* **`max_clients = 250`** — provides ample concurrency headroom so background Android services never queue or drop packets during network spikes.
+* **`dnscrypt_servers = true` / `odoh_servers = true` / `doh_servers = false`** — enables only **DNSCrypt** and **Oblivious DoH**, explicitly disabling standard DoH (`doh_servers = false`) because plain DoH exposes the client's IP address directly to the resolver.
+
+#### Timeouts, Ephemeral Keys & Anti-Tracking
+```toml
+timeout = 10000
+keepalive = 30
+netprobe_timeout = 0
+cert_refresh_delay = 240
+dnscrypt_ephemeral_keys = true
+tls_disable_session_tickets = true
+```
+* **`timeout = 10000`** — sets a 10-second (10,000 ms) response timeout. Deliberately raised to accommodate high-latency anonymity networks (Tor / Nym Mixnet) so multi-hop circuits do not drop prematurely.
+* **`keepalive = 30`** — keeps idle TCP connections alive for 30 seconds to reduce repeated handshake overhead over high-latency tunnels.
+* **`netprobe_timeout = 0`** — disables the startup network connectivity probe. Essential when routing through SOCKS5 proxies so the daemon does not hang on launch if direct ICMP/UDP pings are blocked.
+* **`cert_refresh_delay = 240`** — checks resolver certificates every 240 minutes (4 hours).
+* **`dnscrypt_ephemeral_keys = true`** — **query correlation killer**. Generates a brand-new, single-use cryptographic keypair for *every individual DNS query*. Even the target resolver cannot link two consecutive queries back to the same client key.
+* **`tls_disable_session_tickets = true`** — disables TLS session resumption tickets to prevent cross-session tracking on ODoH connections.
+
+#### Bootstrapping, Logging & Local Leak Prevention
+```toml
+bootstrap_resolvers = ['9.9.9.9:53', '185.95.218.42:53', '[2620:fe::fe]:53', '[2a05:fc84::42]:53']
+netprobe_address = '9.9.9.9:53'
+block_unqualified = true
+block_undelegated = true
+reject_ttl = 10
+ignore_system_dns = true
+http3 = true
+log_level = 2
+log_file = '/data/user/0/pan.alexander.tordnscrypt/logs/DnsCrypt.log'
+use_syslog = false
+log_files_max_size = 1
+log_files_max_age = 7
+log_files_max_backups = 1
+```
+* **`bootstrap_resolvers`** — used strictly during initial initialization to resolve relay hostnames before encrypted tunnels are established (configured with Quad9 and Swiss Digitale Gesellschaft `185.95.218.42`).
+* **`block_unqualified = true` / `block_undelegated = true`** — prevents local network hostnames (mDNS/NetBIOS/device names on your local Wi-Fi) and non-existent TLDs from leaking upstream.
+* **`reject_ttl = 10`** — sets a 10-second TTL for blocked/rejected queries.
+* **`ignore_system_dns = true`** — strictly forbids `dnscrypt-proxy` from falling back to DNS servers pushed by your mobile carrier or Wi-Fi router via DHCP.
+* **`http3 = true`** — **QUIC (+ anonymity & modern transport)**. Enables HTTP/3 over QUIC (UDP + TLS 1.3) for ODoH queries when supported by your upstream transport, eliminating classic TCP/IP stack fingerprinting, reducing handshake metadata, and blending DNS traffic seamlessly into standard encrypted HTTP/3 web streams.
+* **`log_files_max_size = 1` / `log_files_max_age = 7` / `log_files_max_backups = 1`** — keeps log rotation tight on internal Android storage (`/data/user/0/pan.alexander.tordnscrypt/logs/`).
+
+#### Aggressive Local Caching (0 ms Repeat Lookups)
+```toml
+cache = true
+cache_size = 4096
+cache_min_ttl = 2400
+cache_max_ttl = 86400
+cache_neg_ttl = 60
+cache_neg_max_ttl = 600
+```
+* **`cache = true` / `cache_size = 4096`** — caches up to 4,096 DNS records in RAM.
+* **`cache_min_ttl = 2400`** — retains resolved entries in cache for a minimum of 40 minutes (2,400 seconds), even if the authoritative domain specifies a short 60-second TTL. This is vital when pairing DNS with Tor or a Mixnet: the first uncached lookup traverses the multi-hop privacy cascade (~800–1200 ms), while every subsequent request resolves locally in **0 ms** with zero network overhead.
+* **`cache_max_ttl = 86400` / `cache_neg_ttl = 60`** — caps positive cache entries at 24 hours and negative (`NXDOMAIN`) entries at 60 seconds.
+
+#### Upstream SOCKS5 Tunneling & Rule Files
+```toml
+forwarding_rules = 'forwarding-rules.txt'
+cloaking_rules = 'cloaking-rules.txt'
+proxy = 'socks5://127.0.0.1:1111'
+```
