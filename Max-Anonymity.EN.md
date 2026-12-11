@@ -1065,9 +1065,6 @@ tunconf = /data/user/0/pan.alexander.tordnscrypt/app_data/i2pd/tunnels.conf
 ### 3. Main Router Configuration — `i2pd.conf`
 
 ```ini
-## Configuration file for a typical i2pd user
-## See https://i2pd.readthedocs.org/en/latest/configuration.html
-## for more options you can use in this file.
 tunconf = /data/user/0/pan.alexander.tordnscrypt/app_data/i2pd/tunnels.conf
 log = file
 logfile = /data/user/0/pan.alexander.tordnscrypt/logs/i2pd.log
@@ -1128,17 +1125,6 @@ elgamal = true
 enabled = false
 [reseed]
 verify = true
-## Path to local reseed data file (.su3) for manual reseeding
-# file = /path/to/i2pseeds.su3
-## or HTTPS URL to reseed from
-# file = https://legit-website.com/i2pseeds.su3
-## Path to local ZIP file or HTTPS URL for reseeding
-# zipfile = /path/to/netDb.zip
-## If you run i2pd behind a proxy server, set proxy server for reseeding here
-## Should be http://address:port or socks://address:port
-# proxy = http://127.0.0.1:8118
-## Minimum number of known routers, below which i2pd triggers reseeding. 25 by default
-#threshold = 25
 [limits]
 transittunnels = 10
 openfiles = 4096
@@ -1147,8 +1133,6 @@ coresize = 0
 profiles = false
 [nettime]
 enabled = true
-#ntpservers = server.pool.ntp.org
-#ntpsyncinterval = 72
 [addressbook]
 defaulturl = http://shx5vqsw7usdaunyzr2qmes2fq37oumybpudrd4jjj4e4vk4uusa.b32.i2p/hosts.txt
 subscriptions = http://stats.i2p/cgi-bin/newhosts.txt,  http://i2p-projekt.i2p/hosts.txt, http://notbob.i2p/hosts-all.txt, http://rus.i2p/hosts.txt
