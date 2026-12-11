@@ -183,7 +183,7 @@ To prevent identity correlation and accidental leaks outside the tunnel, configu
 3. **Exclude Local Proxy Engines (`Termux` / `LxBox`):**
    * If you run **Pollux** (Nym Mixnet) or custom proxy cores inside **Termux**, add **Termux** to the VPN/Tor exclusion list so local loopback traffic (`127.0.0.1`) communicates cleanly without routing loops.
 
-## DNScrypt
+## DNScrypt : Tier 1 (paranoid)
 
 # Maximum Anonymity — DoTor + DNSCrypt + DoMix
 
@@ -237,7 +237,7 @@ Tor is not automatically an additional hop for every DNS query simply because it
 
 ---
 
-## 2. DNSCrypt — Encrypted DNS Resolution
+## 2. DNSCrypt — Encrypted DNS Resolution 
 
 DNSCrypt is the central DNS processing component.
 
@@ -1029,3 +1029,391 @@ DoMix connects the DNS processing layer to Nym Mixnet through Pollux's local SOC
 Together, these technologies provide protocol diversity, additional privacy layers and alternative DNS resolution paths without requiring root access.
 
 The goal is not simply encrypted DNS, but a layered DNS privacy architecture in which transport, DNS resolution, relay routing and validation have separate responsibilities.
+
+## I2P Configuration — Tier 1: Maximum Anonymity (Paranoid)
+
+This profile configures the I2P router for privacy-focused operation. It separates the main router configuration from individual tunnel definitions and provides local HTTP and SOCKS proxy interfaces.
+
+### 1. Configuration Overview
+
+I2P is a decentralized anonymous network designed primarily for communication between services inside its own network. It uses encrypted tunnels and distributed routing to protect communication between participants.
+
+This profile includes:
+- I2P router configuration.
+- NTCP2 transport.
+- Local HTTP and SOCKS proxy interfaces.
+- Reseed signature verification.
+- Address book subscriptions.
+- Separate client tunnel definitions.
+- Optional integration with external SOCKS5 proxies.
+
+### 2. Configuration Files
+
+The setup uses two independent configuration files:
+
+| File | Description |
+|---|---|
+| `i2pd.conf` | Main router settings, transports, proxy interfaces, cryptography, and network parameters. |
+| `tunnels.conf` | Individual client and server tunnel definitions. |
+
+The main configuration references the tunnel file using:
+
+```ini
+tunconf = /data/user/0/pan.alexander.tordnscrypt/app_data/i2pd/tunnels.conf
+```
+
+### 3. Main Router Configuration — `i2pd.conf`
+
+```ini
+## Configuration file for a typical i2pd user
+## See https://i2pd.readthedocs.org/en/latest/configuration.html
+## for more options you can use in this file.
+tunconf = /data/user/0/pan.alexander.tordnscrypt/app_data/i2pd/tunnels.conf
+log = file
+logfile = /data/user/0/pan.alexander.tordnscrypt/logs/i2pd.log
+loglevel = info
+daemon = false
+#host = 127.0.0.1
+#port = 4567
+ipv4 = true
+ipv6 = true
+notransit = false
+floodfill = false
+bandwidth = X
+share = 100
+nat = true
+[ntcp2]
+enabled = true
+published = true
+#proxy = http://127.0.0.1:8118
+[ssu2]
+enabled = false
+published = true
+[http]
+enabled = true
+address = 127.0.0.1
+port = 7070
+#auth = true
+#user = i2pd
+#pass = changeme
+[httpproxy]
+enabled = true
+address = 127.0.0.1
+port = 4444
+inbound.length = 1
+inbound.quantity = 5
+outbound.length = 1
+outbound.quantity = 5
+signaturetype = 7
+i2cp.leaseSetType = 3
+i2cp.leaseSetEncType = 0,4
+keys = proxy-keys.dat
+addresshelper = true
+outproxy = http://false.i2p
+[socksproxy]
+enabled = true
+address = 127.0.0.1
+port = 4447
+keys = socks-proxy-keys.dat
+outproxy.enabled = true
+outproxy = 127.0.0.1
+outproxyport = 1111
+[sam]
+enabled = false
+address = 127.0.0.1
+port = 7656
+[precomputation]
+elgamal = true
+[upnp]
+enabled = false
+[reseed]
+verify = true
+## Path to local reseed data file (.su3) for manual reseeding
+# file = /path/to/i2pseeds.su3
+## or HTTPS URL to reseed from
+# file = https://legit-website.com/i2pseeds.su3
+## Path to local ZIP file or HTTPS URL for reseeding
+# zipfile = /path/to/netDb.zip
+## If you run i2pd behind a proxy server, set proxy server for reseeding here
+## Should be http://address:port or socks://address:port
+# proxy = http://127.0.0.1:8118
+## Minimum number of known routers, below which i2pd triggers reseeding. 25 by default
+#threshold = 25
+[limits]
+transittunnels = 10
+openfiles = 4096
+coresize = 0
+[persist]
+profiles = false
+[nettime]
+enabled = true
+#ntpservers = server.pool.ntp.org
+#ntpsyncinterval = 72
+[addressbook]
+defaulturl = http://shx5vqsw7usdaunyzr2qmes2fq37oumybpudrd4jjj4e4vk4uusa.b32.i2p/hosts.txt
+subscriptions = http://stats.i2p/cgi-bin/newhosts.txt,  http://i2p-projekt.i2p/hosts.txt, http://notbob.i2p/hosts-all.txt, http://rus.i2p/hosts.txt
+```
+
+### 4. Tunnel Configuration — `tunnels.conf`
+
+```ini
+#[IRC-IRC2P]
+#type = client
+#address = 127.0.0.1
+#port = 6668
+#destination = irc.postman.i2p
+#destinationport = 6667
+#keys = irc-keys.dat
+
+#[IRC-ILITA]
+#type = client
+#address = 127.0.0.1
+#port = 6669
+#destination = irc.ilita.i2p
+#destinationport = 6667
+#keys = irc-keys.dat
+
+#[SMTP]
+#type = client
+#address = 127.0.0.1
+#port = 7659
+#destination = smtp.postman.i2p
+#destinationport = 25
+#keys = smtp-keys.dat
+
+#[POP3]
+#type = client
+#address = 127.0.0.1
+#port = 7660
+#destination = pop.postman.i2p
+#destinationport = 110
+#keys = pop-keys.dat
+
+# see more examples at https://i2pd.readthedocs.io/en/latest/user-guide/tunnels/
+```
+
+### 5. Main Configuration Parameters
+
+#### General Router Settings
+
+| Parameter | Description |
+|---|---|
+| `tunconf` | Path to the separate tunnel configuration file. |
+| `log` | Selects file-based logging. |
+| `logfile` | Defines the log file location. |
+| `loglevel` | Sets the logging verbosity. |
+| `daemon` | Controls background daemon operation. |
+| `ipv4` | Enables IPv4 connectivity. |
+| `ipv6` | Enables IPv6 connectivity. |
+| `notransit` | Controls participation in transit tunnels. |
+| `floodfill` | Controls Floodfill participation. |
+| `bandwidth` | Sets the router bandwidth class. |
+| `share` | Sets the percentage of configured bandwidth available for transit traffic. |
+| `nat` | Enables NAT-related router behavior. |
+
+#### NTCP2
+
+| Parameter | Description |
+|---|---|
+| `enabled` | Enables NTCP2 transport. |
+| `published` | Controls publication of the NTCP2 address. |
+| `proxy` | Optional transport proxy setting; commented out in this configuration. |
+
+#### SSU2
+
+| Parameter | Description |
+|---|---|
+| `enabled` | Enables or disables SSU2 transport. |
+| `published` | Controls publication of the SSU2 address. |
+
+SSU2 is disabled in this profile.
+
+#### HTTP Console
+
+| Parameter | Description |
+|---|---|
+| `enabled` | Enables the local web console. |
+| `address` | Sets the listening address. |
+| `port` | Sets the console port. |
+
+The console listens on `127.0.0.1:7070`.
+
+#### HTTP Proxy
+
+| Parameter | Description |
+|---|---|
+| `enabled` | Enables the HTTP proxy. |
+| `address` | Sets the listening address. |
+| `port` | Sets the proxy port. |
+| `inbound.length` | Sets the inbound tunnel length. |
+| `inbound.quantity` | Sets the number of inbound tunnels. |
+| `outbound.length` | Sets the outbound tunnel length. |
+| `outbound.quantity` | Sets the number of outbound tunnels. |
+| `signaturetype` | Selects the destination signature type. |
+| `i2cp.leaseSetType` | Defines the LeaseSet type. |
+| `i2cp.leaseSetEncType` | Defines supported LeaseSet encryption types. |
+| `keys` | Specifies the destination key file. |
+| `addresshelper` | Enables Address Helper functionality. |
+| `outproxy` | Specifies the HTTP outproxy destination. |
+
+The local HTTP proxy listens on `127.0.0.1:4444`.
+
+#### SOCKS Proxy
+
+| Parameter | Description |
+|---|---|
+| `enabled` | Enables the SOCKS proxy. |
+| `address` | Sets the listening address. |
+| `port` | Sets the SOCKS proxy port. |
+| `keys` | Specifies the destination key file. |
+| `outproxy.enabled` | Enables SOCKS outproxy functionality. |
+| `outproxy` | Specifies the external proxy address. |
+| `outproxyport` | Specifies the external proxy port. |
+
+The local SOCKS proxy listens on `127.0.0.1:4447`.
+
+The configured outproxy endpoint is `127.0.0.1:1111`. It must correspond to an actual compatible proxy service.
+
+#### SAM Interface
+
+SAM is disabled. It can be used by external applications to communicate with I2P through the SAM API.
+
+#### Cryptographic Settings
+
+| Parameter | Description |
+|---|---|
+| `elgamal` | Enables ElGamal precomputation. |
+| `signaturetype = 7` | Selects EdDSA with SHA-512 for the destination signature type. |
+| `i2cp.leaseSetEncType = 0,4` | Specifies ElGamal and ECIES-X25519-AEAD encryption types. |
+| `i2cp.leaseSetType = 3` | Selects a standard LeaseSet type. |
+
+These settings serve different cryptographic purposes. Signature selection, LeaseSet encryption, and ElGamal precomputation are not interchangeable.
+
+#### Reseed Verification
+
+`verify = true` enables signature verification for signed reseed data.
+
+Reseeding allows the router to obtain initial network database information. Signed `.su3` data provides a mechanism for verifying the authenticity of reseed content.
+
+#### Resource Limits
+
+| Parameter | Description |
+|---|---|
+| `transittunnels` | Sets the configured transit tunnel limit. |
+| `openfiles` | Sets the open file descriptor limit. |
+| `coresize` | Sets the core dump size limit. |
+
+#### Persistence and Network Time
+
+| Parameter | Description |
+|---|---|
+| `profiles` | Controls persistent router profiling data. |
+| `nettime.enabled` | Enables I2P network time synchronization. |
+
+#### Address Book
+
+The address book maintains mappings between human-readable `.i2p` hostnames and I2P destinations.
+
+- `defaulturl` specifies the default address book source.
+- `subscriptions` specifies additional address book subscriptions.
+
+### 6. Local Proxy Interfaces
+
+| Service | Local Address | Port |
+|---|---|---:|
+| I2P Web Console | `127.0.0.1` | `7070` |
+| I2P HTTP Proxy | `127.0.0.1` | `4444` |
+| I2P SOCKS Proxy | `127.0.0.1` | `4447` |
+| SAM Interface | `127.0.0.1` | `7656` (disabled) |
+
+All enabled interfaces are bound to localhost rather than exposed directly to the local network.
+
+### 7. Pollux and Nym Mixnet Integration
+
+Project reference: [Pollux — GitHub](https://github.com/Ch1ffr3punk/Pollux)
+
+Pollux provides a local SOCKS5 interface for routing compatible application traffic through the Nym Mixnet.
+
+There are two distinct integration possibilities:
+
+**A. I2P SOCKS Outproxy → Pollux**
+
+```text
+Application
+    |
+    v
+I2P SOCKS Proxy
+127.0.0.1:4447
+    |
+    v
+Pollux SOCKS5
+    |
+    v
+Nym Mixnet
+    |
+    v
+Nym Requester
+    |
+    v
+External Destination
+```
+
+This architecture concerns traffic leaving I2P through an outproxy. The Pollux listener address and port must match the endpoint configured in `i2pd.conf`.
+
+**B. NTCP2 Transport Proxy → Pollux**
+
+```text
+I2P Router
+    |
+    v
+NTCP2 Transport
+    |
+    v
+Compatible Proxy
+    |
+    v
+Pollux SOCKS5
+    |
+    v
+Nym Mixnet
+    |
+    v
+I2P Peers
+```
+
+This is a separate transport-level routing concept. The `ntcp2.proxy` setting is currently commented out.
+
+SOCKS outproxy routing and NTCP2 transport proxying are independent mechanisms. Configuring one does not automatically configure the other.
+
+SSU2 uses UDP, so compatibility with a TCP-based SOCKS5 proxy must not be assumed.
+
+### 8. Operational Verification
+
+Before treating this profile as operational, verify:
+
+1. The I2P router starts successfully.
+2. The router joins the I2P network.
+3. The HTTP proxy is reachable at `127.0.0.1:4444`.
+4. The SOCKS proxy is reachable at `127.0.0.1:4447`.
+5. Internal `.i2p` destinations resolve and load.
+6. The configured HTTP outproxy is valid and reachable.
+7. The SOCKS outproxy points to a compatible local proxy.
+8. NTCP2 transport proxying is tested separately.
+9. Reseed signature verification succeeds.
+10. The effective application settings match the intended configuration.
+
+### 9. Important Notes
+
+- `i2pd.conf` and `tunnels.conf` are separate files and must not be merged.
+- The tunnel examples in `tunnels.conf` are commented out and do not create active tunnels.
+- The configured `127.0.0.1:1111` endpoint is not automatically a Pollux endpoint.
+- `outproxy = http://false.i2p` must be replaced with a valid HTTP outproxy if external HTTP access is required.
+- One-hop tunnel settings in the supplied HTTP proxy configuration should not be described as providing the strongest possible tunnel anonymity.
+- Enabling an I2P outproxy does not make all I2P traffic use the public Internet.
+
+### 10. Official References
+
+- [i2pd — Configuration Documentation](https://i2pd.readthedocs.io/en/latest/configuration.html)
+- [i2pd — Tunnel Configuration](https://i2pd.readthedocs.io/en/latest/user-guide/tunnels/)
+- [i2pd — GitHub Repository](https://github.com/PurpleI2P/i2pd)
+- [Pollux — GitHub Repository](https://github.com/Ch1ffr3punk/Pollux)
