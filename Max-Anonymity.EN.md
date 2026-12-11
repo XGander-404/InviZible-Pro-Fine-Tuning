@@ -185,27 +185,77 @@ To prevent identity correlation and accidental leaks outside the tunnel, configu
 
 ## DNScrypt
 
-## 1. DoTor — DNS over Tor
+# Maximum Anonymity — DoTor + DNSCrypt + DoMix
 
-DoTor is the first stage of the network startup sequence. Its purpose is to establish DNS resolution through the Tor network before the remaining DNS protection components start.
+### Android Privacy Architecture | InviZible Pro | Nym Mixnet
 
-Tor configuration:
-- `TransPort 9040`
-- `DNSPort 127.0.0.1:5400`
-- `SOCKSPort 127.0.0.1:9050`
-- `ClientOnly 1`
-- `AvoidDiskWrites 1`
-- `AutomapHostsOnResolve 1`
+---
 
-Tor must be running before DNSCrypt and the DoMix transport are initialized.
+## 1. DoTor — Tor Network Protection
 
-## 2. DNSCrypt — encrypted DNS resolution
+DoTor is the optional first transport-protection layer of this architecture. It uses the Tor network to protect Pollux's initial connections to Nym gateways and other required infrastructure.
 
-DNSCrypt provides encrypted and authenticated communication between the client and DNS resolvers. It protects DNS requests from being read or modified by parties observing the connection between the client and the resolver.
+Tor provides a local SOCKS5 proxy that can be used by Pollux through a proxy-chaining utility. This helps prevent the ISP from directly observing Pollux's initial gateway connections.
 
-The configuration below preserves the original structure and parameter values. Only the requested SOCKS5 endpoint and HTTP/3 setting are changed.
+### Tor Configuration
 
-### DNSCrypt configuration
+```text
+TransPort 9040
+DNSPort 127.0.0.1:5400
+SOCKSPort 127.0.0.1:9050
+ClientOnly 1
+ExitPolicy reject *:*
+AvoidDiskWrites 1
+AutomapHostsOnResolve 1
+```
+
+### Configuration Explanation
+
+| Parameter | Explanation |
+|---|---|
+| `TransPort 9040` | Opens the transparent TCP proxy port on 9040. |
+| `DNSPort 127.0.0.1:5400` | Opens the local Tor DNS interface on port 5400. |
+| `SOCKSPort 127.0.0.1:9050` | Creates the local SOCKS5 endpoint. |
+| `ClientOnly 1` | Prevents Tor from operating as a relay for other users. |
+| `ExitPolicy reject *:*` | Prevents this Tor instance from accepting exit-relay traffic. |
+| `AvoidDiskWrites 1` | Reduces Tor's disk writes where supported. |
+| `AutomapHostsOnResolve 1` | Enables automatic mapping of resolved hostnames to Tor virtual addresses. |
+
+### DoTor Operation
+
+1. Start Tor inside InviZible Pro.
+2. Verify that the SOCKS5 endpoint `127.0.0.1:9050` is available.
+3. Start Pollux through Tor when using the optional startup protection.
+4. Verify that Pollux establishes its local SOCKS5 endpoint.
+
+DoTor and DoMix have different responsibilities:
+
+- **DoTor:** Protects initial connections to Nym infrastructure.
+- **DoMix:** Transports DNSCrypt upstream traffic through Nym Mixnet.
+
+Tor is not automatically an additional hop for every DNS query simply because its DNSPort is enabled.
+
+---
+
+## 2. DNSCrypt — Encrypted DNS Resolution
+
+DNSCrypt is the central DNS processing component.
+
+It receives DNS requests from InviZible Pro, applies the configured server selection, filtering, caching and security policies, and sends requests to compatible upstream DNS services.
+
+The architecture combines:
+
+- DNSCrypt encryption and authentication.
+- DNSSEC validation.
+- Anonymized DNSCrypt relays.
+- DNS over HTTPS (DoH).
+- Oblivious DNS over HTTPS (ODoH).
+- HTTP/3 transport where supported.
+- Nym Mixnet transport through Pollux.
+
+### Complete DNSCrypt Configuration
+
+The following configuration preserves the supplied parameter order, values and section structure.
 
 ```toml
 ipv4_servers = true
@@ -314,3 +364,668 @@ routes = [
 { server_name = 'odoh-tiarap.org', via=['odohrelay-crypto-sx', 'odohrelay-numa'] }
 ]
 [static]
+```
+
+---
+
+## 3. Complete Explanation of DNSCrypt Parameters
+
+### 3.1. IP Versions and DNS Security Filters
+
+| Parameter | Explanation |
+|---|---|
+| `ipv4_servers = true` | Allows DNS servers reachable over IPv4. |
+| `ipv6_servers = true` | Allows DNS servers reachable over IPv6. |
+| `require_dnssec = true` | Requests DNS servers with DNSSEC support when automatic server selection is used. |
+| `require_nolog = true` | Requests servers declaring that they do not log DNS queries. This is a provider policy, not independently verified proof. |
+| `require_nofilter = false` | Does not require servers to be free of their own filtering systems. |
+| `block_ipv6 = false` | Does not block IPv6 DNS responses through this setting. |
+| `force_tcp = true` | Forces supported upstream DNS connections to use TCP. |
+
+**Important:** Explicitly listed `server_names` are not automatically filtered by the `require_*` selection criteria. The listed servers must therefore be checked individually for their DNSSEC, logging and filtering properties.
+
+### 3.2. DNS Server Selection
+
+| Parameter | Explanation |
+|---|---|
+| `server_names` | Defines the DNS servers available to the proxy. |
+| `disabled_server_names` | Contains server names explicitly excluded from selection. |
+| `listen_addresses` | Defines the local IPv4 and IPv6 addresses on which DNSCrypt receives DNS requests. |
+| `max_clients` | Allows up to 250 simultaneous clients. |
+| `#user_name = '0'` | Commented-out option. It does not currently change the operating system user. |
+
+### 3.3. DNS Protocol Selection
+
+| Parameter | Explanation |
+|---|---|
+| `dnscrypt_servers = true` | Enables DNSCrypt server discovery and selection. |
+| `doh_servers = false` | Disables ordinary DoH servers from source-based server selection. |
+| `odoh_servers = true` | Enables ODoH server discovery and selection. |
+
+These settings allow DNSCrypt and ODoH to coexist as different resolution mechanisms.
+
+### 3.4. Connection and Timeout Settings
+
+| Parameter | Explanation |
+|---|---|
+| `timeout = 10000` | Maximum DNS request timeout: 10 seconds. |
+| `keepalive = 30` | HTTP connection keepalive interval. |
+| `netprobe_timeout = 0` | Configures the network probe timeout according to the installed version's behavior. |
+| `log_level = 2` | Sets logging verbosity. |
+| `log_file` | Defines the DNSCrypt log file location. |
+| `use_syslog = false` | Disables system logging through syslog. |
+| `cert_refresh_delay = 240` | Sets the certificate refresh interval. |
+
+### 3.5. Cryptographic and TLS Settings
+
+| Parameter | Explanation |
+|---|---|
+| `dnscrypt_ephemeral_keys = true` | Enables ephemeral keys for supported DNSCrypt sessions. |
+| `tls_disable_session_tickets = true` | Disables TLS session tickets for supported TLS connections. |
+
+These options provide additional cryptographic session protection. They do not replace encryption, certificate validation or correct relay configuration.
+
+### 3.6. Bootstrap Resolvers
+
+`bootstrap_resolvers` defines DNS servers used for initial hostname resolution when the proxy needs to resolve infrastructure addresses.
+
+Configured entries:
+
+- `9.9.9.9:53`
+- `185.95.218.42:53`
+- `[2620:fe::fe]:53`
+- `[2a05:fc84::42]:53`
+
+`netprobe_address = '9.9.9.9:53'` specifies the address used for network connectivity testing.
+
+**Privacy consideration:** Bootstrap resolution is a separate initialization stage. The SOCKS5 proxy setting must not be assumed to tunnel every bootstrap request automatically.
+
+### 3.7. DNS Query Restrictions
+
+| Parameter | Explanation |
+|---|---|
+| `block_unqualified = true` | Blocks incomplete domain names that are not fully qualified. |
+| `block_undelegated = true` | Blocks queries for names that are not properly delegated in DNS. |
+| `reject_ttl = 10` | Sets the TTL for rejected DNS responses to 10 seconds. |
+| `ignore_system_dns = true` | Prevents the proxy from relying on DNS servers supplied by the operating system. |
+
+### 3.8. HTTP/3
+
+`http3 = true` enables HTTP/3 support for compatible DoH connections.
+
+HTTP/3 uses QUIC over UDP, usually on port 443, rather than TCP.
+
+It can provide better performance in some network conditions. However, the setting does not guarantee that every DNS request uses HTTP/3.
+
+Because this configuration also enables `force_tcp`, compatibility and actual transport selection must be verified with the installed dnscrypt-proxy version.
+
+### 3.9. Log Rotation
+
+| Parameter | Explanation |
+|---|---|
+| `log_files_max_size = 1` | Sets the maximum log-file size according to the version's configured size unit. |
+| `log_files_max_age = 7` | Retains log files for up to seven days. |
+| `log_files_max_backups = 1` | Keeps one backup log file. |
+
+### 3.10. DNS Cache
+
+| Parameter | Explanation |
+|---|---|
+| `cache = true` | Enables local DNS response caching. |
+| `cache_size = 4096` | Sets cache capacity to 4096 entries. |
+| `cache_min_ttl = 2400` | Sets the minimum positive cache lifetime to 2400 seconds. |
+| `cache_max_ttl = 86400` | Sets the maximum positive cache lifetime to 86400 seconds. |
+| `cache_neg_ttl = 60` | Sets the negative-cache TTL to 60 seconds. |
+| `cache_neg_max_ttl = 600` | Sets the maximum negative-cache TTL to 600 seconds. |
+
+Caching is particularly useful with Nym Mixnet because the first uncached query can have noticeable additional latency.
+
+Repeated requests can be answered locally without requiring another trip through the mixnet.
+
+### 3.11. Forwarding and Cloaking
+
+| Parameter | Explanation |
+|---|---|
+| `forwarding_rules` | Specifies the file containing custom DNS forwarding rules. |
+| `cloaking_rules` | Specifies the file containing DNS cloaking rules. |
+
+Forwarding rules can direct selected domains to particular DNS destinations. Cloaking rules can override DNS responses for selected names.
+
+### 3.12. SOCKS5 Proxy — DoMix Connection
+
+```toml
+proxy = 'socks5://127.0.0.1:1080'
+```
+
+This is one of the most important lines in the entire configuration.
+
+It tells DNSCrypt to use the local SOCKS5 endpoint provided by Pollux for supported upstream connections.
+
+The address consists of:
+
+- `socks5://` — SOCKS5 protocol.
+- `127.0.0.1` — Local device address.
+- `1080` — Pollux listening port.
+
+This line connects DNSCrypt with Pollux. Without a running and reachable Pollux instance, the intended DoMix transport cannot operate.
+
+---
+
+## 4. Additional Configuration Sections
+
+### [captive_portals]
+
+`map_file = 'captive-portals.txt'`
+
+Defines the file containing mappings for operating-system connectivity checks and captive portal detection.
+
+### [dns64]
+
+`#prefix = ['64:ff9b::/96']`
+
+This option is commented out. DNS64 prefix configuration is therefore not explicitly enabled.
+
+DNS64 is useful in certain IPv6-only environments where IPv4 destinations need to be represented through synthesized IPv6 addresses.
+
+### [local_doh]
+
+The following options are commented out:
+
+- `listen_addresses` — Local DoH listening address.
+- `path` — URL path for the local DoH endpoint.
+- `cert_file` — TLS certificate.
+- `cert_key_file` — TLS private key.
+
+The section does not currently configure a separate local DoH server.
+
+### [query_log]
+
+| Parameter | Explanation |
+|---|---|
+| `format = 'tsv'` | Stores query logs in tab-separated format. |
+| `file` | Specifies the query log location. |
+| `ignored_qtypes = ['DNSKEY', 'NS']` | Excludes DNSKEY and NS query types from this query log. |
+
+**Privacy consideration:** Query logging is enabled. Local logging can retain information about requested domains, even if upstream communication is encrypted.
+
+### [nx_log]
+
+| Parameter | Explanation |
+|---|---|
+| `format = 'tsv'` | Uses tab-separated logging. |
+| `file` | Specifies the location of the NXDOMAIN log. |
+
+NXDOMAIN logging records unsuccessful DNS name lookups.
+
+### [blocked_names]
+
+`blocked_names_file = 'blacklist.txt'`
+
+Defines the file containing domain names that should be blocked.
+
+### [blocked_ips]
+
+`blocked_ips_file = 'ip-blacklist.txt'`
+
+Defines the file containing IP addresses that should be blocked.
+
+### [allowed_names]
+
+`allowed_names_file = 'whitelist.txt'`
+
+Defines the file containing domain names permitted by the configured name-filtering rules.
+
+### [sources]
+
+This section defines the remote lists used to discover DNS servers and relays.
+
+#### [sources.'public-resolvers']
+
+- `urls` — Locations from which public resolver lists are retrieved.
+- `minisign_key` — Public verification key used to authenticate signed list data.
+- `cache_file` — Local filename used to store the resolver list.
+- `refresh_delay = 72` — Refresh interval of 72 hours.
+- `prefix = ''` — No additional server-name prefix.
+
+#### [sources.'relays']
+
+Defines the source for Anonymized DNSCrypt relays.
+
+Its parameters serve the same functions as those in `public-resolvers`.
+
+#### [sources.'odoh-servers']
+
+Defines the source for ODoH target servers.
+
+#### [sources.'odoh-relays']
+
+Defines the source for ODoH relay servers.
+
+**Important:** The URLs shown in the supplied configuration must be checked before deployment. `https://githubusercontent.com` is not the standard raw resolver-list endpoint. A valid source URL must point to an actual resolver-list file.
+
+### [broken_implementations]
+
+`fragments_blocked` contains DNS resolver implementations that should be excluded because of known compatibility problems with the relevant fragmentation behavior.
+
+The list includes Cisco and CleanBrowsing variants.
+
+This is a compatibility exclusion list, not a general-purpose domain blacklist.
+
+### [anonymized_dns]
+
+This section defines the routes used for Anonymized DNS.
+
+`skip_incompatible = true` tells DNSCrypt to skip servers that cannot be anonymized instead of silently connecting to them directly.
+
+`routes` defines the anonymizing relay path for each selected DNS server.
+
+Each route contains:
+
+- `server_name` — Destination DNS server.
+- `via` — Configured anonymizing relay sequence.
+
+For example:
+
+```toml
+{ server_name = 'ibksturm', via=['anon-tidepeers', 'anon-scaleway-ams', 'dnscry.pt-anon-hafnarfjordur-ipv4'] }
+```
+
+This means that requests for the selected resolver are intended to use the specified anonymizing relays rather than connecting directly to the resolver.
+
+The same principle applies to the other configured routes.
+
+The ODoH route is separate:
+
+```toml
+{ server_name = 'odoh-tiarap.org', via=['odohrelay-crypto-sx', 'odohrelay-numa'] }
+```
+
+It identifies the ODoH target and its configured relay path.
+
+### [static]
+
+This section allows manually defined static DNS server entries.
+
+It is empty in the supplied configuration.
+
+---
+
+## 5. DNS Security Technologies
+
+### DNSSEC — Domain Name System Security Extensions
+
+DNSSEC protects the authenticity and integrity of signed DNS records.
+
+It allows a validating resolver to detect forged or modified DNS responses.
+
+DNSSEC does not encrypt DNS traffic and does not hide the domain being requested.
+
+### DNS Filtering
+
+DNS filtering controls which DNS names or addresses can be resolved.
+
+This architecture has several filtering mechanisms:
+
+- Resolver-level filtering through provider policies.
+- `blocked_names` for domain-based blocking.
+- `blocked_ips` for IP-based blocking.
+- `allowed_names` for permitted names.
+- `broken_implementations` for excluding incompatible resolver implementations.
+
+Filtering is different from encryption: encryption protects communication, while filtering controls resolution.
+
+---
+
+## 6. Anonymized DNSCrypt — DNS Traffic Through Anonymizing Relays
+
+Anonymized DNSCrypt is a DNS privacy mechanism that separates the user's network address from the destination resolver.
+
+Instead of connecting directly to the DNSCrypt resolver, the client uses anonymizing relays.
+
+### General Request Path
+
+```text
+Client
+  |
+  v
+Anonymizing Relay 1
+  |
+  v
+Anonymizing Relay 2
+  |
+  v
+DNSCrypt Resolver
+```
+
+The relay infrastructure forwards encrypted DNS traffic to the selected resolver.
+
+The DNS resolver sees the relay as its network source rather than the client's direct address.
+
+The relay does not need to know the readable DNS query.
+
+### Why Use Multiple Relays?
+
+Using independently operated relays distributes trust.
+
+A single relay should not be able to associate the original client address with the complete DNS request.
+
+However, additional relays do not automatically guarantee anonymity. Their ownership, independence, routing and potential correlation must also be considered.
+
+---
+
+## 7. DoH — DNS over HTTPS
+
+DoH transports DNS queries over HTTPS.
+
+It encrypts communication between the client and the DNS endpoint using TLS.
+
+DoH is useful because DNS traffic can use the same general transport infrastructure as HTTPS web traffic.
+
+However, ordinary DoH does not independently hide the client's IP address from the DNS provider.
+
+This is why DoH and ODoH must be distinguished.
+
+### HTTP/3 and DoH
+
+HTTP/3 is a transport option for compatible DoH connections.
+
+It uses QUIC over UDP.
+
+The configuration enables it through:
+
+```toml
+http3 = true
+```
+
+HTTP/3 is not a separate anonymization protocol and does not replace ODoH.
+
+---
+
+## 8. ODoH — Oblivious DNS over HTTPS
+
+ODoH stands for Oblivious DNS over HTTPS.
+
+It introduces a separation between the relay and the target resolver.
+
+The architecture has two important components.
+
+### ODoH Relay
+
+- Receives the client's network connection.
+- Forwards encrypted DNS payloads.
+- Should not be able to read the actual DNS question.
+
+### ODoH Target
+
+- Receives the encrypted query.
+- Processes the DNS question.
+- Does not directly receive the client's original network address through the ODoH protocol.
+
+### ODoH Request Path
+
+```text
+Client
+  |
+  v
+ODoH Relay
+  |
+  v
+ODoH Target
+  |
+  v
+DNS Response
+```
+
+This separation reduces the amount of information available to an individual provider.
+
+It depends on the relay and target not colluding and on correct protocol implementation.
+
+---
+
+## 9. Combined DNSCrypt + ODoH — Layered DNS Protection
+
+This architecture enables both DNSCrypt and ODoH.
+
+They are complementary technologies rather than interchangeable names for the same protocol.
+
+### Benefits of Combining Them
+
+**Additional Anonymity**
+
+ODoH separates the relay from the target resolver. Anonymized DNSCrypt provides a separate relay-based privacy path for DNSCrypt requests.
+
+**Protocol Diversity**
+
+DNSCrypt and ODoH use different DNS transport mechanisms.
+
+This reduces dependence on one protocol family.
+
+**Improved Resilience**
+
+If a particular resolver or relay becomes unavailable, another compatible configured resolution path may remain available.
+
+This is protocol diversity, not a guarantee of automatic failover in every situation.
+
+**Reduced Dependence on Individual Providers**
+
+Multiple resolver and relay operators distribute trust across different services.
+
+**Layered Protection**
+
+DNSCrypt encryption, ODoH privacy separation, Anonymized DNSCrypt routing and DNSSEC validation address different security properties.
+
+### How the Technologies Differ
+
+| Technology | Primary Function |
+|---|---|
+| DNSCrypt | Encrypts and authenticates DNS communication. |
+| DNSSEC | Validates signed DNS records. |
+| DoH | Transports DNS through HTTPS. |
+| HTTP/3 | Provides a QUIC-based HTTP transport. |
+| Anonymized DNSCrypt | Routes DNSCrypt traffic through anonymizing relays. |
+| ODoH | Separates the relay from the DNS target. |
+| Nym Mixnet | Adds a separate mixnet transport layer. |
+
+**Important:** `dnscrypt_servers = true` and `odoh_servers = true` make both server types available for selection. They do not mean that every request passes through DNSCrypt and then ODoH consecutively.
+
+---
+
+## 10. DoMix — DNS over Nym Mixnet
+
+DoMix is the Android DNS privacy architecture documented in the XGander-404 repository.
+
+**Project Repository:**
+
+https://github.com/XGander-404/DoMix-DNS-over-Mixnet-
+
+The purpose of DoMix is to transport DNS traffic through the Nym Mixnet instead of sending DNS upstream connections directly over the ordinary network path.
+
+It combines:
+
+- InviZible Pro for system-wide DNS interception.
+- DNSCrypt for DNS processing.
+- Anonymized DNSCrypt for relay-based DNS privacy.
+- ODoH for oblivious DNS resolution.
+- Pollux for the local SOCKS5 connection.
+- Nym Mixnet for mixnet transport.
+
+### Architecture
+
+```text
+Android Applications
+        |
+        v
+InviZible Pro
+        |
+        v
+DNSCrypt
+127.0.0.1:5355
+        |
+        v
+Pollux SOCKS5
+127.0.0.1:1080
+        |
+        v
+Nym Mixnet
+        |
+        v
+Nym Exit
+        |
+        v
+Anonymized DNSCrypt / ODoH
+        |
+        v
+DNS Resolvers
+```
+
+### What Pollux Does
+
+Pollux is the component that makes the Nym transport available through a local SOCKS5 interface.
+
+**Pollux Repository:**
+
+https://github.com/Ch1ffr3punk/Pollux
+
+The project provides a SOCKS5 Nym Mixnet client for supported platforms.
+
+When running, it provides the local endpoint:
+
+```text
+127.0.0.1:1080
+```
+
+Applications that support SOCKS5 can use this endpoint to send supported traffic through Nym Mixnet.
+
+In this architecture, DNSCrypt uses that endpoint as its upstream proxy.
+
+### Why Pollux Is Necessary
+
+DNSCrypt alone does not provide Nym Mixnet transport.
+
+Pollux acts as the transport bridge between DNSCrypt and the Nym network.
+
+Without Pollux, the configured SOCKS5 endpoint cannot provide the intended DoMix connection.
+
+### Installing Pollux
+
+Official repository:
+
+https://github.com/Ch1ffr3punk/Pollux
+
+The repository README documents installation instructions and available releases.
+
+Before using a release, verify that the binary corresponds to the intended version and platform.
+
+### DoMix and DoTor Together
+
+These components have separate responsibilities:
+
+- DoTor optionally protects Pollux's initial connections to Nym infrastructure.
+- Pollux establishes the local SOCKS5 interface.
+- DNSCrypt forwards supported upstream connections through Pollux.
+- Nym Mixnet transports the traffic.
+- The configured DNS relays and resolvers process the DNS request.
+
+Tor is not the same as Nym Mixnet, and the two networks are not interchangeable.
+
+---
+
+## 11. Startup Sequence
+
+The intended initialization order is:
+
+1. Start Tor if using the optional DoTor startup protection.
+2. Verify the local Tor SOCKS5 endpoint at `127.0.0.1:9050`.
+3. Start Pollux, optionally through Tor.
+4. Verify Pollux's local SOCKS5 endpoint at `127.0.0.1:1080`.
+5. Start DNSCrypt with the supplied configuration.
+6. Configure InviZible Pro to forward system DNS requests to `127.0.0.1:5355`.
+7. Verify that applications are using the intended system DNS path.
+
+### Android Compatibility Considerations
+
+- InviZible Pro remains responsible for system VPN routing.
+- Pollux must have a working network connection to Nym.
+- A VPN routing loop must be avoided.
+- Applications must not bypass the configured DNS resolver.
+- Browser-level Secure DNS can create a separate DNS path.
+- Android Private DNS settings can interfere with the intended DNS path.
+
+The DoMix repository also describes excluding Termux from InviZible Pro's VPN routing to prevent Pollux's initial gateway connections from looping back through the local VPN.
+
+---
+
+## 12. Important Compatibility and Privacy Limitations
+
+1. The DNSCrypt configuration must match the actual dnscrypt-proxy version bundled with InviZible Pro.
+2. The explicitly listed resolver names must exist in the downloaded resolver sources.
+3. The configured anonymizing relays must exist and support the required protocol.
+4. The source URLs must point to actual resolver-list files.
+5. `force_tcp = true` and `http3 = true` need compatibility testing because HTTP/3 uses UDP.
+6. Explicitly listed `server_names` are not automatically filtered by the `require_*` selection filters.
+7. DNSSEC support must be verified for the selected resolvers.
+8. DNS query logs are enabled in this configuration.
+9. Bootstrap DNS requests must be considered separately from proxied upstream connections.
+10. Enabling ODoH does not automatically route all DNSCrypt requests through ODoH.
+11. Mixnet transport introduces additional latency, particularly for uncached DNS requests.
+12. Local DNS caching can reduce repeated requests but does not remove the privacy implications of locally stored logs.
+
+The configuration describes an intended architecture. Actual operation and anonymity must be verified on the target device.
+
+---
+
+## 13. Project References
+
+**DoMix — DNS over Nym Mixnet**
+
+https://github.com/XGander-404/DoMix-DNS-over-Mixnet-
+
+**Pollux — Nym SOCKS5 Client**
+
+https://github.com/Ch1ffr3punk/Pollux
+
+**InviZible Pro**
+
+https://github.com/XGander-404/InviZible-Pro-Fine-Tuning
+
+**DNSCrypt**
+
+https://dnscrypt.info/
+
+**DNSCrypt Configuration Documentation**
+
+https://github.com/DNSCrypt/dnscrypt-proxy
+
+**ODoH Specification — RFC 9230**
+
+https://datatracker.ietf.org/doc/html/rfc9230
+
+**DNSSEC**
+
+https://www.cloudflare.com/learning/dns/dnssec/
+
+**Nym Mixnet**
+
+https://nym.com/
+
+---
+
+## Conclusion
+
+The architecture combines multiple independent privacy technologies into one Android DNS processing system.
+
+DoTor provides optional protection for initial network connections.
+
+DNSCrypt provides encrypted DNS communication, configurable DNS security policies, caching and relay routing.
+
+Anonymized DNSCrypt separates the client's network identity from the destination resolver through anonymizing relays.
+
+DoH and HTTP/3 provide additional DNS transport options.
+
+ODoH separates the relay from the target DNS resolver.
+
+DoMix connects the DNS processing layer to Nym Mixnet through Pollux's local SOCKS5 endpoint.
+
+Together, these technologies provide protocol diversity, additional privacy layers and alternative DNS resolution paths without requiring root access.
+
+The goal is not simply encrypted DNS, but a layered DNS privacy architecture in which transport, DNS resolution, relay routing and validation have separate responsibilities.
